@@ -95,7 +95,7 @@ class MainActivity : Activity() {
             Atualizador.verificar(this, manual = true) { msg -> status.text = msg }
         }
         root.addView(btnAtualizar, lp())
-        root.addView(TextView(this).apply { text = "Versão 1.6" }, lp())
+        root.addView(TextView(this).apply { text = "Versão 1.7" }, lp())
         root.addView(status, lp())
 
         val scroll = ScrollView(this)
@@ -157,6 +157,31 @@ class MainActivity : Activity() {
         fun entrarGoogle() {
             runOnUiThread { webView?.let { LoginGoogle.entrar(this@MainActivity, it) } }
         }
+        @JavascriptInterface
+        fun sincronizarDrive() {
+            runOnUiThread { webView?.let { DriveGoogle.autorizar(this@MainActivity, it, forcar = true) } }
+        }
+        @JavascriptInterface
+        fun sessaoAusente() {
+            runOnUiThread { sessaoConhecida = false }
+        }
+        @JavascriptInterface
+        fun sincronizarDriveAuto(googleId: String, email: String) {
+            runOnUiThread {
+                DriveGoogle.registrarSessao(this@MainActivity, googleId, email)
+                sessaoConhecida = true
+                webView?.let { DriveGoogle.autorizar(this@MainActivity, it, forcar = false) }
+            }
+        }
+    }
+
+    private var sessaoConhecida = false
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == DriveGoogle.REQUEST_CODE) {
+            webView?.let { DriveGoogle.tratarResultado(this, it, data) }
+        }
     }
 
     private fun injetarInterceptadorLogin(view: WebView) {
@@ -172,8 +197,23 @@ class MainActivity : Activity() {
             if (t.length > 220) return false;
             return /(entrar|login|continuar|fazer|acessar|sign)/.test(t) || t.trim() === 'google';
           }
+          function ehDrive(el){
+            if(!el || el===document.body) return false;
+            var t = texto(el);
+            if (t.length > 160) return false;
+            return /(reconectar drive|sincronizar|sincronizacao|conectar.*drive|drive.*conectar)/.test(t);
+          }
           document.addEventListener('click', function(ev){
             var el = ev.target;
+            for (var j=0;j<6 && el;j++){
+              if (ehDrive(el)) {
+                ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+                if (window.MotoristaContaNativo) window.MotoristaContaNativo.sincronizarDrive();
+                return false;
+              }
+              el = el.parentElement;
+            }
+            el = ev.target;
             for (var i=0;i<6 && el;i++){
               if (ehLoginGoogle(el)) {
                 ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
@@ -202,6 +242,21 @@ class MainActivity : Activity() {
           }
           window.__mcAplicar = aplicar;
           aplicar();
+          // Sessão ativa sem token do Drive válido: pede o token nativo
+          // (sem popup de login) para o sync inicial funcionar.
+          function checarDrive(){
+            try {
+              var sess = JSON.parse(localStorage.getItem('motoristaconta.session') || 'null');
+              if (!window.MotoristaContaNativo) return;
+              if (!sess || !sess.googleId) { window.MotoristaContaNativo.sessaoAusente(); return; }
+              var raw = sessionStorage.getItem('motoristaconta.driveToken.' + sess.googleId);
+              var ok = false;
+              if (raw) { var tk = JSON.parse(raw); ok = tk && tk.accessToken && tk.expiresAt > Date.now() + 60000; }
+              if (!ok) window.MotoristaContaNativo.sincronizarDriveAuto(sess.googleId, sess.email || '');
+            } catch(e) {}
+          }
+          checarDrive();
+          setInterval(checarDrive, 15000);
           try { new MutationObserver(function(){ aplicar(); }).observe(document.documentElement,{childList:true,subtree:true}); } catch(e){}
         })();
         """.trimIndent()
@@ -219,6 +274,13 @@ class MainActivity : Activity() {
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
+            // Popup do GIS (Drive) com sessão já ativa: em vez da tela
+            // "Faça login" no WebView, autoriza nativamente.
+            if (sessaoConhecida && url.contains("accounts.google.com")) {
+                fecharPopup()
+                webView?.let { DriveGoogle.autorizar(this@MainActivity, it, forcar = true) }
+                return true
+            }
             if (url.contains("admin", ignoreCase = true)) {
                 Toast.makeText(this@MainActivity, "Área administrativa não disponível no app.", Toast.LENGTH_SHORT).show()
                 if (view.canGoBack()) view.goBack() else view.loadUrl("https://motoristacont.vercel.app")

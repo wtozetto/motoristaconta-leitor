@@ -10,7 +10,7 @@ LIBS=$(ls $APP/libs/*.jar | paste -sd:)
 $BT/d8 --lib $AJ --min-api 26 --output $OUT/dex $(find $OUT/classes -name "*.class") ~/kotlinc/lib/kotlin-stdlib.jar $APP/libs/*.jar
 mkdir -p $OUT/res
 $BT/aapt2 compile --dir $APP/src/main/res -o $OUT/res/res.zip
-$BT/aapt2 link -o $OUT/app-unsigned.apk -I $AJ -R $OUT/res/res.zip --manifest $APP/src/main/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 34 --version-code 7 --version-name 1.6
+$BT/aapt2 link -o $OUT/app-unsigned.apk -I $AJ -R $OUT/res/res.zip --manifest $APP/src/main/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 34 --version-code 8 --version-name 1.7
 # classes.dex precisa estar na raiz
 cd $OUT/dex && zip -q ../app-unsigned.apk classes*.dex
 $BT/zipalign -f 4 $OUT/app-unsigned.apk $OUT/app-aligned.apk
