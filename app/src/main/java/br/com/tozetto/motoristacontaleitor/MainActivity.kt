@@ -95,7 +95,7 @@ class MainActivity : Activity() {
             Atualizador.verificar(this, manual = true) { msg -> status.text = msg }
         }
         root.addView(btnAtualizar, lp())
-        root.addView(TextView(this).apply { text = "Versão 1.4" }, lp())
+        root.addView(TextView(this).apply { text = "Versão 1.5" }, lp())
         root.addView(status, lp())
 
         val scroll = ScrollView(this)
@@ -131,16 +131,20 @@ class MainActivity : Activity() {
         val btnLeitor = Button(this).apply { text = "Leitor Uber/99" }
         btnSite.setOnClickListener { web.visibility = View.VISIBLE; scroll.visibility = View.GONE }
         btnLeitor.setOnClickListener { web.visibility = View.GONE; scroll.visibility = View.VISIBLE }
+        val btnLogin = Button(this).apply { text = "Entrar com Google" }
+        btnLogin.setOnClickListener { LoginGoogle.entrar(this, web) }
         val abas = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         abas.addView(btnSite, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         abas.addView(btnLeitor, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
 
         val tela = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tela.addView(btnLogin, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         tela.addView(abas, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         tela.addView(conteudo, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         setContentView(tela)
         webView = web
         atualizarLista(root, status)
+        LoginGoogle.tratarDeepLink(this, web, intent?.data)
         Atualizador.verificar(this, manual = false) { msg -> status.text = msg }
     }
 
@@ -231,6 +235,12 @@ class MainActivity : Activity() {
         }
     }
 
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        webView?.let { LoginGoogle.tratarDeepLink(this, it, intent.data) }
+    }
 
     override fun onResume() {
         super.onResume()
