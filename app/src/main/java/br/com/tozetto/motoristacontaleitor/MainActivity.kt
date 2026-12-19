@@ -95,7 +95,7 @@ class MainActivity : Activity() {
             Atualizador.verificar(this, manual = true) { msg -> status.text = msg }
         }
         root.addView(btnAtualizar, lp())
-        root.addView(TextView(this).apply { text = "Versão 1.8" }, lp())
+        root.addView(TextView(this).apply { text = "Versão 1.9" }, lp())
         root.addView(status, lp())
 
         val scroll = ScrollView(this)
@@ -159,7 +159,7 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface
         fun sincronizarDrive() {
-            try { runOnUiThread { try { webView?.let { DriveGoogle.autorizar(this@MainActivity, it, forcar = true) } } catch (e: Throwable) {} } } catch (e: Throwable) {}
+            runOnUiThread { try { val w = webView; if (w != null) DriveGoogle.autorizar(this@MainActivity, w, forcar = true) else Toast.makeText(this@MainActivity, "Abra a aba MotoristaConta para sincronizar.", Toast.LENGTH_LONG).show() } catch (e: Throwable) { Toast.makeText(this@MainActivity, "Falha ao sincronizar: " + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show() } }
         }
         @JavascriptInterface
         fun sessaoAusente() {
@@ -182,7 +182,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == DriveGoogle.REQUEST_CODE) {
-            try { webView?.let { DriveGoogle.tratarResultado(this, it, data) } } catch (e: Throwable) {}
+            try { webView?.let { DriveGoogle.tratarResultado(this, it, resultCode, data) } } catch (e: Throwable) {}
         }
     }
 
@@ -208,7 +208,7 @@ class MainActivity : Activity() {
           document.addEventListener('click', function(ev){
             var el = ev.target;
             for (var j=0;j<6 && el;j++){
-              if (ehDrive(el)) {
+              if (ehDrive(el) && !(window.__mcDriveBypassAte && Date.now() < window.__mcDriveBypassAte)) {
                 ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
                 if (window.MotoristaContaNativo) window.MotoristaContaNativo.sincronizarDrive();
                 return false;
@@ -278,7 +278,7 @@ class MainActivity : Activity() {
             val url = request.url.toString()
             // Popup do GIS (Drive) com sessão já ativa: em vez da tela
             // "Faça login" no WebView, autoriza nativamente.
-            if (sessaoConhecida && url.contains("accounts.google.com")) {
+            if (sessaoConhecida && url.contains("accounts.google.com") && !DriveGoogle.popupPermitido()) {
                 fecharPopup()
                 webView?.let { DriveGoogle.autorizar(this@MainActivity, it, forcar = true) }
                 return true
