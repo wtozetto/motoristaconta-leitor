@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.com.tozetto.motoristacontaleitor">
+<!-- Componentes das bibliotecas (credentials/play-services/core) mesclados
+     manualmente: sem eles o login/Drive nativos falham no aparelho. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" package="br.com.tozetto.motoristacontaleitor">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
-    <application android:label="MotoristaConta Leitor" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Material.Light" android:usesCleartextTraffic="false">
+    <application android:label="MotoristaConta Leitor" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Material.Light" android:usesCleartextTraffic="false" android:appComponentFactory="androidx.core.app.CoreComponentFactory" tools:replace="android:appComponentFactory">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -21,7 +23,20 @@
                 <action android:name="android.service.notification.NotificationListenerService"/>
             </intent-filter>
         </service>
-            <provider android:name=".ApkProvider" android:authorities="br.com.tozetto.motoristacontaleitor.fileprovider" android:exported="false" android:grantUriPermissions="true"/>
-            <meta-data android:name="com.google.android.gms.version" android:value="12451000"/>
+        <provider android:name=".ApkProvider" android:authorities="br.com.tozetto.motoristacontaleitor.fileprovider" android:exported="false" android:grantUriPermissions="true"/>
+        <meta-data android:name="com.google.android.gms.version" android:value="@integer/google_play_services_version"/>
+
+        <!-- androidx.credentials:credentials-play-services-auth -->
+        <service android:name="androidx.credentials.playservices.CredentialProviderMetadataHolder" tools:node="merge" android:enabled="true" android:exported="false">
+            <meta-data android:name="androidx.credentials.CREDENTIAL_PROVIDER_KEY" android:value="androidx.credentials.playservices.CredentialProviderPlayServicesImpl"/>
+        </service>
+        <activity android:name="androidx.credentials.playservices.HiddenActivity" tools:node="merge" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:enabled="true" android:exported="false" android:fitsSystemWindows="true" android:theme="@style/Theme.Hidden"/>
+
+        <!-- com.google.android.gms:play-services-base -->
+        <activity android:name="com.google.android.gms.common.api.GoogleApiActivity" tools:node="merge" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:exported="false"/>
+
+        <!-- com.google.android.gms:play-services-auth -->
+        <activity android:name="com.google.android.gms.auth.api.signin.internal.SignInHubActivity" tools:node="merge" android:excludeFromRecents="true" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <service android:name="com.google.android.gms.auth.api.signin.RevocationBoundService" tools:node="merge" android:exported="true" android:permission="com.google.android.gms.auth.api.signin.permission.REVOCATION_NOTIFICATION" android:visibleToInstantApps="true"/>
     </application>
 </manifest>
