@@ -41,7 +41,8 @@ object Atualizador {
                 val apkUrl = json.optString("apkUrl", "")
                 val notas = json.optString("notas", "")
                 verificando = false
-                a.runOnUiThread {
+                a.runOnUiThread { try {
+                    if (a.isFinishing || a.isDestroyed) { dialogoAberto=false; return@runOnUiThread }
                     if (codigo > versaoAtual(a) && apkUrl.isNotBlank()) {
                         dialogoAberto = true
                         AlertDialog.Builder(a)
@@ -54,8 +55,9 @@ object Atualizador {
                     } else if (manual) {
                         status("Você já está na versão mais recente.")
                     }
+                    } catch (e: Throwable) { dialogoAberto=false }
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 verificando = false
                 if (manual) a.runOnUiThread {
                     status("Não foi possível verificar atualização (${e.message}). O canal de atualização pode ainda não estar publicado.")
@@ -112,7 +114,7 @@ object Atualizador {
                     }
                     a.startActivity(intent)
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 a.runOnUiThread { status("Falha ao baixar atualização: ${e.message}") }
             }
         }.start()

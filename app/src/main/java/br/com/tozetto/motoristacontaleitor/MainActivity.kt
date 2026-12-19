@@ -95,7 +95,7 @@ class MainActivity : Activity() {
             Atualizador.verificar(this, manual = true) { msg -> status.text = msg }
         }
         root.addView(btnAtualizar, lp())
-        root.addView(TextView(this).apply { text = "Versão 1.7" }, lp())
+        root.addView(TextView(this).apply { text = "Versão 1.8" }, lp())
         root.addView(status, lp())
 
         val scroll = ScrollView(this)
@@ -142,8 +142,8 @@ class MainActivity : Activity() {
         setContentView(tela)
         webView = web
         atualizarLista(root, status)
-        LoginGoogle.tratarDeepLink(this, web, intent?.data)
-        Atualizador.verificar(this, manual = false) { msg -> status.text = msg }
+        try { LoginGoogle.tratarDeepLink(this, web, intent?.data) } catch (e: Throwable) {}
+        try { Atualizador.verificar(this, manual = false) { msg -> try { status.text = msg } catch (e: Throwable) {} } } catch (e: Throwable) {}
     }
 
     private var listaView: TextView? = null
@@ -155,11 +155,11 @@ class MainActivity : Activity() {
     inner class PonteLogin {
         @JavascriptInterface
         fun entrarGoogle() {
-            runOnUiThread { webView?.let { LoginGoogle.entrar(this@MainActivity, it) } }
+            try { runOnUiThread { try { webView?.let { LoginGoogle.entrar(this@MainActivity, it) } } catch (e: Throwable) {} } } catch (e: Throwable) {}
         }
         @JavascriptInterface
         fun sincronizarDrive() {
-            runOnUiThread { webView?.let { DriveGoogle.autorizar(this@MainActivity, it, forcar = true) } }
+            try { runOnUiThread { try { webView?.let { DriveGoogle.autorizar(this@MainActivity, it, forcar = true) } } catch (e: Throwable) {} } } catch (e: Throwable) {}
         }
         @JavascriptInterface
         fun sessaoAusente() {
@@ -167,11 +167,13 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface
         fun sincronizarDriveAuto(googleId: String, email: String) {
-            runOnUiThread {
+            try { runOnUiThread {
+                try {
                 DriveGoogle.registrarSessao(this@MainActivity, googleId, email)
                 sessaoConhecida = true
                 webView?.let { DriveGoogle.autorizar(this@MainActivity, it, forcar = false) }
-            }
+                } catch (e: Throwable) {}
+            } } catch (e: Throwable) {}
         }
     }
 
@@ -180,7 +182,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == DriveGoogle.REQUEST_CODE) {
-            webView?.let { DriveGoogle.tratarResultado(this, it, data) }
+            try { webView?.let { DriveGoogle.tratarResultado(this, it, data) } } catch (e: Throwable) {}
         }
     }
 
@@ -266,7 +268,7 @@ class MainActivity : Activity() {
     private fun criarClienteWeb(): WebViewClient = object : WebViewClient() {
         override fun onPageFinished(view: WebView, url: String) {
             super.onPageFinished(view, url)
-            val host = try { Uri.parse(url).host ?: "" } catch (e: Exception) { "" }
+            val host = try { Uri.parse(url).host ?: "" } catch (e: Throwable) { "" }
             if (host.endsWith("motoristacont.vercel.app") || host.endsWith("vercel.app")) {
                 injetarInterceptadorLogin(view)
             }
@@ -292,7 +294,7 @@ class MainActivity : Activity() {
                 host.contains("supabase.co") || host.endsWith("vercel.app")
             if (!interno && (url.startsWith("http://") || url.startsWith("https://") ||
                     url.startsWith("mailto:") || url.startsWith("tel:") || url.startsWith("whatsapp:"))) {
-                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) {}
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Throwable) {}
                 return true
             }
             return false
@@ -336,7 +338,7 @@ class MainActivity : Activity() {
                 transport.webView = filha
                 resultMsg.sendToTarget()
                 true
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 fecharPopup()
                 false
             }
@@ -354,8 +356,8 @@ class MainActivity : Activity() {
         popupWebView = null
         if (caixa != null) conteudoView?.removeView(caixa)
         if (filha != null) {
-            try { filha.stopLoading() } catch (e: Exception) {}
-            try { filha.destroy() } catch (e: Exception) {}
+            try { filha.stopLoading() } catch (e: Throwable) {}
+            try { filha.destroy() } catch (e: Throwable) {}
         }
     }
 
@@ -363,13 +365,13 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        webView?.let { LoginGoogle.tratarDeepLink(this, it, intent.data) }
+        try { webView?.let { LoginGoogle.tratarDeepLink(this, it, intent.data) } } catch (e: Throwable) {}
     }
 
     override fun onResume() {
         super.onResume()
         // Checa atualização toda vez que o app é aberto/retomado (silencioso se atualizado)
-        Atualizador.verificar(this, manual = false) { }
+        try { Atualizador.verificar(this, manual = false) { } } catch (e: Throwable) {}
     }
 
     @Deprecated("Deprecated in Java")

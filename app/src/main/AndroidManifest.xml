@@ -22,5 +22,6 @@
             </intent-filter>
         </service>
             <provider android:name=".ApkProvider" android:authorities="br.com.tozetto.motoristacontaleitor.fileprovider" android:exported="false" android:grantUriPermissions="true"/>
+            <meta-data android:name="com.google.android.gms.version" android:value="12451000"/>
     </application>
 </manifest>

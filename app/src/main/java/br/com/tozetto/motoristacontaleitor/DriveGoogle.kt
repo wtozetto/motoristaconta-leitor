@@ -56,20 +56,26 @@ object DriveGoogle {
      * (Reconectar/Sincronizar): ignora a trava de falha da sessão.
      */
     fun autorizar(activity: Activity, web: WebView, forcar: Boolean = false) {
+        try {
+        if (activity.isFinishing || activity.isDestroyed) return
         if (tentando) return
         if (falhouNestaSessao && !forcar) return
-        if (!forcar && injetarCacheSeValido(activity, web)) return
+        if (injetarCacheSeValido(activity, web)) return
+        // v1.8: autorização nativa só em ação explícita do usuário.
+        // Na abertura apenas injetamos cache; nunca derrubar/abrir UI sozinho.
+        if (!forcar) return
         tentando = true
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val email = prefs.getString("email", null)
         val builder = AuthorizationRequest.builder().setRequestedScopes(ESCOPOS)
         if (!email.isNullOrBlank()) {
-            try { builder.setAccount(Account(email, "com.google")) } catch (e: Exception) {}
+            try { builder.setAccount(Account(email, "com.google")) } catch (e: Throwable) {}
         }
         try {
             Identity.getAuthorizationClient(activity).authorize(builder.build())
-                .addOnSuccessListener { resultado -> tratar(activity, web, resultado) }
+                .addOnSuccessListener { resultado -> try { tratar(activity, web, resultado) } catch (e: Throwable) { tentando=false; falhouNestaSessao=true } }
                 .addOnFailureListener {
+                  try {
                     tentando = false
                     falhouNestaSessao = true
                     if (forcar) Toast.makeText(
@@ -77,11 +83,13 @@ object DriveGoogle {
                         "Não foi possível conectar ao Drive. Tente de novo.",
                         Toast.LENGTH_LONG
                     ).show()
+                  } catch (e: Throwable) { tentando=false; falhouNestaSessao=true }
                 }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             tentando = false
             falhouNestaSessao = true
         }
+        } catch (e: Throwable) { tentando = false; falhouNestaSessao = true }
     }
 
     private fun tratar(activity: Activity, web: WebView, resultado: AuthorizationResult) {
@@ -109,7 +117,7 @@ object DriveGoogle {
         } catch (e: IntentSender.SendIntentException) {
             tentando = false
             falhouNestaSessao = true
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             tentando = false
             falhouNestaSessao = true
         }
@@ -129,7 +137,7 @@ object DriveGoogle {
                 return
             }
             guardarEInjetar(activity, web, token)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             falhouNestaSessao = true
             Toast.makeText(activity, "Conexão com o Drive não concluída.", Toast.LENGTH_LONG).show()
         }
@@ -150,7 +158,7 @@ object DriveGoogle {
                     sub = json.optString("sub").ifBlank { null }
                     email = json.optString("email").ifBlank { null }
                 }
-            } catch (e: Exception) { /* segue sem sub; JS usa a sessão do site */ }
+            } catch (e: Throwable) { /* segue sem sub; JS usa a sessão do site */ }
             val expiresAt = System.currentTimeMillis() + 55 * 60 * 1000L
             val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             prefs.edit()
@@ -195,10 +203,12 @@ object DriveGoogle {
 
     /** Registra a sessão do site (googleId/e-mail) para mirar a conta certa. */
     fun registrarSessao(activity: Activity, googleId: String?, email: String?) {
+      try {
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.edit().apply {
             if (!googleId.isNullOrBlank()) putString("googleId", googleId)
             if (!email.isNullOrBlank()) putString("email", email)
         }.apply()
+      } catch (e: Throwable) {}
     }
 }

@@ -22,7 +22,7 @@ object Store {
     }
 
     fun registros(c: Context): JSONArray =
-        try { JSONArray(prefs(c).getString("registros", "[]")) } catch (e: Exception) { JSONArray() }
+        try { JSONArray(prefs(c).getString("registros", "[]")) } catch (e: Throwable) { JSONArray() }
 
     fun adicionar(c: Context, r: JSONObject) {
         val arr = registros(c)
@@ -83,7 +83,7 @@ object Store {
                 conn.outputStream.use { it.write(corpo.toString().toByteArray()) }
                 val code = conn.responseCode
                 if (code in 200..299) { atualizarStatus(c, o.optString("hash_deduplicacao"), "enviado"); enviados++ }
-            } catch (e: Exception) { /* fica na fila */ }
+            } catch (e: Throwable) { /* fica na fila */ }
         }
         return enviados
     }

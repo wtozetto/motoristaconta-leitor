@@ -48,7 +48,7 @@ object LoginGoogle {
                         try {
                             val cred = GoogleIdTokenCredential.createFrom(result.credential.data)
                             trocarToken(activity, web, cred.idToken)
-                        } catch (e: Exception) {
+                        } catch (e: Throwable) {
                             activity.runOnUiThread { abrirNavegador(activity) }
                         }
                     }
@@ -57,7 +57,7 @@ object LoginGoogle {
                     }
                 }
             )
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             abrirNavegador(activity)
         }
     }
@@ -69,7 +69,7 @@ object LoginGoogle {
         try {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             Toast.makeText(activity, "Escolha sua conta Google para entrar.", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Toast.makeText(activity, "Não foi possível abrir o login Google.", Toast.LENGTH_LONG).show()
         }
     }
@@ -80,7 +80,7 @@ object LoginGoogle {
                 val corpo = JSONObject().put("provider", "google").put("id_token", idToken)
                 val sessao = postJson("$SUPABASE_URL/auth/v1/token?grant_type=id_token", corpo, null)
                 injetarSessao(activity, web, sessao)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 activity.runOnUiThread { abrirNavegador(activity) }
             }
         }.start()
@@ -108,7 +108,7 @@ object LoginGoogle {
                     .put("token_type", "bearer")
                     .put("user", user)
                 injetarSessao(activity, web, sessao)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 activity.runOnUiThread {
                     Toast.makeText(activity, "Falha ao concluir o login. Tente de novo.", Toast.LENGTH_LONG).show()
                 }
@@ -138,7 +138,7 @@ object LoginGoogle {
                 role = perfil.getJSONObject(0).optString("role", "driver")
                 blocked = perfil.getJSONObject(0).optBoolean("access_blocked", false)
             }
-        } catch (e: Exception) { /* mantém driver */ }
+        } catch (e: Throwable) { /* mantém driver */ }
         val sessaoSite = JSONObject()
             .put("googleId", sub)
             .put("name", meta.optString("full_name", meta.optString("name", "")))
