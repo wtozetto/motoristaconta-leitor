@@ -7,7 +7,9 @@ OUT=/tmp/leitor-build
 rm -rf $OUT; mkdir -p $OUT/classes $OUT/dex
 ~/kotlinc/bin/kotlinc -classpath $AJ -d $OUT/classes $(find $APP/src/main/java -name "*.kt")
 $BT/d8 --lib $AJ --output $OUT/dex $(find $OUT/classes -name "*.class") ~/kotlinc/lib/kotlin-stdlib.jar
-$BT/aapt2 link -o $OUT/app-unsigned.apk -I $AJ --manifest $APP/src/main/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 34 --version-code 3 --version-name 1.2
+mkdir -p $OUT/res
+$BT/aapt2 compile --dir $APP/src/main/res -o $OUT/res/res.zip
+$BT/aapt2 link -o $OUT/app-unsigned.apk -I $AJ -R $OUT/res/res.zip --manifest $APP/src/main/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 34 --version-code 4 --version-name 1.3
 # classes.dex precisa estar na raiz
 cd $OUT/dex && zip -q ../app-unsigned.apk classes.dex
 $BT/zipalign -f 4 $OUT/app-unsigned.apk $OUT/app-aligned.apk

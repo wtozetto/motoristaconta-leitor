@@ -20,8 +20,14 @@ object Atualizador {
         return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
     }
 
-    /** manual=true mostra retorno mesmo sem atualização/erro. */
+    @Volatile private var verificando = false
+    @Volatile private var dialogoAberto = false
+
+    /** manual=true mostra retorno mesmo sem atualização/erro. Chamado em toda abertura (onCreate/onResume), sem throttle. */
+    
     fun verificar(a: Activity, manual: Boolean, status: (String) -> Unit) {
+        if (verificando || dialogoAberto) return
+        verificando = true
         if (manual) status("Verificando atualização…")
         Thread {
             try {
@@ -34,19 +40,23 @@ object Atualizador {
                 val nome = json.optString("versionName", "")
                 val apkUrl = json.optString("apkUrl", "")
                 val notas = json.optString("notas", "")
+                verificando = false
                 a.runOnUiThread {
                     if (codigo > versaoAtual(a) && apkUrl.isNotBlank()) {
+                        dialogoAberto = true
                         AlertDialog.Builder(a)
                             .setTitle("Atualização disponível: v$nome")
                             .setMessage(if (notas.isBlank()) "Uma nova versão do MotoristaConta Leitor está disponível." else notas)
                             .setPositiveButton("Atualizar") { _, _ -> baixarEInstalar(a, apkUrl, status) }
-                            .setNegativeButton("Depois", null)
+                            .setNegativeButton("Depois") { _, _ -> dialogoAberto = false }
+                            .setOnDismissListener { dialogoAberto = false }
                             .show()
                     } else if (manual) {
                         status("Você já está na versão mais recente.")
                     }
                 }
             } catch (e: Exception) {
+                verificando = false
                 if (manual) a.runOnUiThread {
                     status("Não foi possível verificar atualização (${e.message}). O canal de atualização pode ainda não estar publicado.")
                 }
