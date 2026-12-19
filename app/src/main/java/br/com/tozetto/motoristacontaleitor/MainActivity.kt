@@ -95,7 +95,7 @@ class MainActivity : Activity() {
             Atualizador.verificar(this, manual = true) { msg -> status.text = msg }
         }
         root.addView(btnAtualizar, lp())
-        root.addView(TextView(this).apply { text = "Versão 1.5" }, lp())
+        root.addView(TextView(this).apply { text = "Versão 1.6" }, lp())
         root.addView(status, lp())
 
         val scroll = ScrollView(this)
@@ -119,6 +119,7 @@ class MainActivity : Activity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.webViewClient = criarClienteWeb()
         web.webChromeClient = criarChromeClient()
+        web.addJavascriptInterface(PonteLogin(), "MotoristaContaNativo")
         web.loadUrl("https://motoristacont.vercel.app")
 
         val conteudo = FrameLayout(this)
@@ -131,14 +132,11 @@ class MainActivity : Activity() {
         val btnLeitor = Button(this).apply { text = "Leitor Uber/99" }
         btnSite.setOnClickListener { web.visibility = View.VISIBLE; scroll.visibility = View.GONE }
         btnLeitor.setOnClickListener { web.visibility = View.GONE; scroll.visibility = View.VISIBLE }
-        val btnLogin = Button(this).apply { text = "Entrar com Google" }
-        btnLogin.setOnClickListener { LoginGoogle.entrar(this, web) }
         val abas = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         abas.addView(btnSite, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         abas.addView(btnLeitor, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
 
         val tela = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        tela.addView(btnLogin, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         tela.addView(abas, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         tela.addView(conteudo, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         setContentView(tela)
@@ -154,7 +152,71 @@ class MainActivity : Activity() {
     private var popupView: View? = null
     private var popupWebView: WebView? = null
 
+    inner class PonteLogin {
+        @JavascriptInterface
+        fun entrarGoogle() {
+            runOnUiThread { webView?.let { LoginGoogle.entrar(this@MainActivity, it) } }
+        }
+    }
+
+    private fun injetarInterceptadorLogin(view: WebView) {
+        val js = """
+        (function(){
+          if (window.__mcLoginNativo) { if (window.__mcAplicar) window.__mcAplicar(); return; }
+          window.__mcLoginNativo = true;
+          function texto(el){ return ((el.innerText||el.textContent||'')+' '+(el.getAttribute&&((el.getAttribute('aria-label')||'')+' '+(el.getAttribute('title')||''))||'')+' '+(el.id||'')+' '+(typeof el.className==='string'?el.className:'')).toLowerCase(); }
+          function ehLoginGoogle(el){
+            if(!el || el===document.body) return false;
+            var t = texto(el);
+            if (t.indexOf('google') < 0) return false;
+            if (t.length > 220) return false;
+            return /(entrar|login|continuar|fazer|acessar|sign)/.test(t) || t.trim() === 'google';
+          }
+          document.addEventListener('click', function(ev){
+            var el = ev.target;
+            for (var i=0;i<6 && el;i++){
+              if (ehLoginGoogle(el)) {
+                ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+                if (window.MotoristaContaNativo) window.MotoristaContaNativo.entrarGoogle();
+                return false;
+              }
+              el = el.parentElement;
+            }
+          }, true);
+          function aplicar(){
+            try {
+              var frames = document.querySelectorAll('iframe[src*="accounts.google.com"], .g_id_signin, [id*="google" i][class*="signin" i]');
+              frames.forEach(function(f){
+                var alvo = f;
+                if (f.tagName !== 'IFRAME') { var inner=f.querySelector('iframe'); if(inner) alvo=f; }
+                if (alvo.__mcOverlay) return;
+                var pai = alvo.parentElement; if(!pai) return;
+                if (getComputedStyle(pai).position === 'static') pai.style.position='relative';
+                var ov=document.createElement('div');
+                ov.setAttribute('data-mc-login-overlay','1');
+                ov.style.cssText='position:absolute;inset:0;z-index:2147483647;cursor:pointer;background:transparent;';
+                ov.addEventListener('click',function(ev){ev.preventDefault();ev.stopPropagation();if(window.MotoristaContaNativo)window.MotoristaContaNativo.entrarGoogle();},true);
+                pai.appendChild(ov); alvo.__mcOverlay=true;
+              });
+            } catch(e){}
+          }
+          window.__mcAplicar = aplicar;
+          aplicar();
+          try { new MutationObserver(function(){ aplicar(); }).observe(document.documentElement,{childList:true,subtree:true}); } catch(e){}
+        })();
+        """.trimIndent()
+        view.evaluateJavascript(js, null)
+    }
+
     private fun criarClienteWeb(): WebViewClient = object : WebViewClient() {
+        override fun onPageFinished(view: WebView, url: String) {
+            super.onPageFinished(view, url)
+            val host = try { Uri.parse(url).host ?: "" } catch (e: Exception) { "" }
+            if (host.endsWith("motoristacont.vercel.app") || host.endsWith("vercel.app")) {
+                injetarInterceptadorLogin(view)
+            }
+        }
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
             if (url.contains("admin", ignoreCase = true)) {
