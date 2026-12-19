@@ -1,1 +1,1 @@
-{"apkUrl":"https://github.com/wtozetto/motoristaconta-leitor/releases/latest/download/motoristaconta-leitor.apk","notas":"v1.3: ícone com a logo do MotoristaConta, site completo dentro do app (aba MotoristaConta, sem painel administrativo) e checagem de atualização em toda abertura.","versionCode":4,"versionName":"1.3"}
+{"apkUrl": "https://github.com/wtozetto/motoristaconta-leitor/releases/latest/download/motoristaconta-leitor.apk", "notas": "Correção do erro ao abrir o MotoristaConta dentro do app.", "versionCode": 5, "versionName": "1.4"}

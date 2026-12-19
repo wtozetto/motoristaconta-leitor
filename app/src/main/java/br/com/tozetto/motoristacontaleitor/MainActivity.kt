@@ -95,7 +95,7 @@ class MainActivity : Activity() {
             Atualizador.verificar(this, manual = true) { msg -> status.text = msg }
         }
         root.addView(btnAtualizar, lp())
-        root.addView(TextView(this).apply { text = "Versão 1.3" }, lp())
+        root.addView(TextView(this).apply { text = "Versão 1.4" }, lp())
         root.addView(status, lp())
 
         val scroll = ScrollView(this)
@@ -117,37 +117,12 @@ class MainActivity : Activity() {
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
-        web.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val url = request.url.toString()
-                if (url.contains("admin", ignoreCase = true)) {
-                    Toast.makeText(this@MainActivity, "Área administrativa não disponível no app.", Toast.LENGTH_SHORT).show()
-                    if (view.canGoBack()) view.goBack() else view.loadUrl("https://motoristacont.vercel.app")
-                    return true
-                }
-                val host = request.url.host ?: ""
-                val interno = host.endsWith("motoristacont.vercel.app") ||
-                    host.endsWith("accounts.google.com") || host.endsWith("google.com") ||
-                    host.contains("supabase.co") || host.endsWith("vercel.app")
-                if (!interno && (url.startsWith("http://") || url.startsWith("https://") ||
-                        url.startsWith("mailto:") || url.startsWith("tel:") || url.startsWith("whatsapp:"))) {
-                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) {}
-                    return true
-                }
-                return false
-            }
-        }
-        web.webChromeClient = object : WebChromeClient() {
-            override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
-                val transport = resultMsg.obj as WebView.WebViewTransport
-                transport.webView = view
-                resultMsg.sendToTarget()
-                return true
-            }
-        }
+        web.webViewClient = criarClienteWeb()
+        web.webChromeClient = criarChromeClient()
         web.loadUrl("https://motoristacont.vercel.app")
 
         val conteudo = FrameLayout(this)
+        conteudoView = conteudo
         conteudo.addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         conteudo.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         scroll.visibility = View.GONE
@@ -171,6 +146,91 @@ class MainActivity : Activity() {
 
     private var listaView: TextView? = null
     private var webView: WebView? = null
+    private var conteudoView: FrameLayout? = null
+    private var popupView: View? = null
+    private var popupWebView: WebView? = null
+
+    private fun criarClienteWeb(): WebViewClient = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val url = request.url.toString()
+            if (url.contains("admin", ignoreCase = true)) {
+                Toast.makeText(this@MainActivity, "Área administrativa não disponível no app.", Toast.LENGTH_SHORT).show()
+                if (view.canGoBack()) view.goBack() else view.loadUrl("https://motoristacont.vercel.app")
+                return true
+            }
+            val host = request.url.host ?: ""
+            val interno = host.endsWith("motoristacont.vercel.app") ||
+                host.endsWith("accounts.google.com") || host.endsWith("google.com") ||
+                host.contains("supabase.co") || host.endsWith("vercel.app")
+            if (!interno && (url.startsWith("http://") || url.startsWith("https://") ||
+                    url.startsWith("mailto:") || url.startsWith("tel:") || url.startsWith("whatsapp:"))) {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) {}
+                return true
+            }
+            return false
+        }
+    }
+
+    private fun criarChromeClient(): WebChromeClient = object : WebChromeClient() {
+        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
+            return try {
+                fecharPopup()
+                // WebView FILHA temporária para o popup (ex.: login Google).
+                // Nunca reusar o WebView pai: isso causa
+                // "Parent WebView cannot host its own popup window".
+                val filha = WebView(this@MainActivity)
+                filha.settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    databaseEnabled = true
+                    loadWithOverviewMode = true
+                    useWideViewPort = true
+                    setSupportMultipleWindows(true)
+                    javaScriptCanOpenWindowsAutomatically = true
+                    mediaPlaybackRequiresUserGesture = false
+                    userAgentString = userAgentString.replace("; wv", "")
+                }
+                CookieManager.getInstance().setAcceptThirdPartyCookies(filha, true)
+                filha.webViewClient = criarClienteWeb()
+                filha.webChromeClient = criarChromeClient()
+                val btnFechar = Button(this@MainActivity).apply { text = "Fechar janela" }
+                btnFechar.setOnClickListener { fecharPopup() }
+                val caixa = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(android.graphics.Color.WHITE)
+                }
+                caixa.addView(btnFechar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                caixa.addView(filha, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+                conteudoView?.addView(caixa, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                popupView = caixa
+                popupWebView = filha
+                val transport = resultMsg.obj as WebView.WebViewTransport
+                transport.webView = filha
+                resultMsg.sendToTarget()
+                true
+            } catch (e: Exception) {
+                fecharPopup()
+                false
+            }
+        }
+
+        override fun onCloseWindow(window: WebView) {
+            if (window === popupWebView) fecharPopup()
+        }
+    }
+
+    private fun fecharPopup() {
+        val caixa = popupView
+        val filha = popupWebView
+        popupView = null
+        popupWebView = null
+        if (caixa != null) conteudoView?.removeView(caixa)
+        if (filha != null) {
+            try { filha.stopLoading() } catch (e: Exception) {}
+            try { filha.destroy() } catch (e: Exception) {}
+        }
+    }
+
 
     override fun onResume() {
         super.onResume()
@@ -180,6 +240,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (popupView != null) { fecharPopup(); return }
         val w = webView
         if (w != null && w.visibility == View.VISIBLE && w.canGoBack()) w.goBack()
         else super.onBackPressed()
