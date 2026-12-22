@@ -19,7 +19,10 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad)
         }
         fun lp() = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-        root.addView(TextView(this).apply { text = "MotoristaConta — Leitor Uber/99"; textSize = 20f }, lp())
+        val btnVoltar = Button(this).apply { text = "← Voltar ao MotoristaConta" }
+        btnVoltar.setOnClickListener { mostrarConfig(false) }
+        root.addView(btnVoltar, lp())
+        root.addView(TextView(this).apply { text = "Configurações do leitor Uber/99"; textSize = 18f }, lp())
         root.addView(TextView(this).apply {
             text = "Lê só as notificações da Uber Driver e da 99 Motorista e registra os ganhos das corridas."
         }, lp())
@@ -95,7 +98,11 @@ class MainActivity : Activity() {
             Atualizador.verificar(this, manual = true) { msg -> status.text = msg }
         }
         root.addView(btnAtualizar, lp())
-        root.addView(TextView(this).apply { text = "Versão 1.9" }, lp())
+        // Versão sempre derivada do pacote instalado, nunca digitada na tela.
+        val versaoPacote = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+        } catch (e: Throwable) { "?" }
+        root.addView(TextView(this).apply { text = "Versão $versaoPacote" }, lp())
         root.addView(status, lp())
 
         val scroll = ScrollView(this)
@@ -122,33 +129,97 @@ class MainActivity : Activity() {
         web.addJavascriptInterface(PonteLogin(), "MotoristaContaNativo")
         web.loadUrl("https://motoristacont.vercel.app")
 
+        // Sem menu/título: o app abre direto no MotoristaConta em tela cheia.
+        // O leitor roda escondido em segundo plano; as configurações dele
+        // ficam atrás da engrenagem discreta no canto inferior direito
+        // (acima da barra inferior do site) e do atalho do ícone do app.
         val conteudo = FrameLayout(this)
         conteudoView = conteudo
         conteudo.addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        scroll.setBackgroundColor(android.graphics.Color.WHITE)
         conteudo.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         scroll.visibility = View.GONE
+        configView = scroll
 
-        val btnSite = Button(this).apply { text = "MotoristaConta" }
-        val btnLeitor = Button(this).apply { text = "Leitor Uber/99" }
-        btnSite.setOnClickListener { web.visibility = View.VISIBLE; scroll.visibility = View.GONE }
-        btnLeitor.setOnClickListener { web.visibility = View.GONE; scroll.visibility = View.VISIBLE }
-        val abas = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        abas.addView(btnSite, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        abas.addView(btnLeitor, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        val densidade = resources.displayMetrics.density
+        fun dp(v: Int) = (v * densidade).toInt()
+        val engrenagem = Button(this).apply {
+            text = "⚙"
+            textSize = 16f
+            alpha = 0.55f
+            contentDescription = "Configurações do leitor Uber/99"
+            setPadding(0, 0, 0, 0)
+        }
+        engrenagem.setOnClickListener { mostrarConfig(true) }
+        val lpEngrenagem = FrameLayout.LayoutParams(dp(40), dp(40)).apply {
+            gravity = android.view.Gravity.BOTTOM or android.view.Gravity.END
+            rightMargin = dp(10); bottomMargin = dp(84)
+        }
+        conteudo.addView(engrenagem, lpEngrenagem)
+        engrenagemView = engrenagem
 
-        val tela = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        tela.addView(abas, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        tela.addView(conteudo, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        setContentView(tela)
+        // Banner fino se o acesso a notificações estiver desligado:
+        // sem ele o leitor para em silêncio, então avisa com botão direto.
+        val banner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(android.graphics.Color.rgb(255, 243, 205))
+            setPadding(dp(12), dp(6), dp(6), dp(6))
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        banner.addView(TextView(this).apply {
+            text = "Leitor pausado: ative o acesso a notificações."
+            textSize = 13f
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        val btnAtivar = Button(this).apply { text = "Ativar" }
+        btnAtivar.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        banner.addView(btnAtivar, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        banner.visibility = View.GONE
+        conteudo.addView(banner, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            gravity = android.view.Gravity.TOP
+        })
+        bannerView = banner
+
+        setContentView(conteudo)
+        if (intent?.action == ACAO_CONFIG) mostrarConfig(true)
+        atualizarBanner()
         webView = web
         atualizarLista(root, status)
         try { LoginGoogle.tratarDeepLink(this, web, intent?.data) } catch (e: Throwable) {}
         try { Atualizador.verificar(this, manual = false) { msg -> try { status.text = msg } catch (e: Throwable) {} } } catch (e: Throwable) {}
     }
 
+    companion object {
+        const val ACAO_CONFIG = "br.com.tozetto.motoristacontaleitor.CONFIG"
+    }
+
     private var listaView: TextView? = null
     private var webView: WebView? = null
     private var conteudoView: FrameLayout? = null
+    private var configView: View? = null
+    private var engrenagemView: View? = null
+    private var bannerView: View? = null
+
+    private fun mostrarConfig(mostrar: Boolean) {
+        configView?.visibility = if (mostrar) View.VISIBLE else View.GONE
+        engrenagemView?.visibility = if (mostrar) View.GONE else View.VISIBLE
+        if (mostrar) atualizarBanner()
+    }
+
+    private fun acessoNotificacoesAtivo(): Boolean {
+        return try {
+            val habilitados = Settings.Secure.getString(
+                contentResolver, "enabled_notification_listeners"
+            ) ?: ""
+            habilitados.split(":").any { it.startsWith(packageName) }
+        } catch (e: Throwable) { true }
+    }
+
+    private fun atualizarBanner() {
+        bannerView?.visibility =
+            if (acessoNotificacoesAtivo()) View.GONE else View.VISIBLE
+    }
     private var popupView: View? = null
     private var popupWebView: WebView? = null
 
@@ -365,11 +436,13 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.action == ACAO_CONFIG) mostrarConfig(true)
         try { webView?.let { LoginGoogle.tratarDeepLink(this, it, intent.data) } } catch (e: Throwable) {}
     }
 
     override fun onResume() {
         super.onResume()
+        atualizarBanner()
         // Checa atualização toda vez que o app é aberto/retomado (silencioso se atualizado)
         try { Atualizador.verificar(this, manual = false) { } } catch (e: Throwable) {}
     }
@@ -377,6 +450,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (popupView != null) { fecharPopup(); return }
+        if (configView?.visibility == View.VISIBLE) { mostrarConfig(false); return }
         val w = webView
         if (w != null && w.visibility == View.VISIBLE && w.canGoBack()) w.goBack()
         else super.onBackPressed()
