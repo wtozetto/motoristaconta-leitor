@@ -114,8 +114,11 @@ class MainActivity : Activity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = true
-            loadWithOverviewMode = true
+            // Site tem meta viewport (width=device-width): viewport larga
+            // ligada e overview desligado = escala 1:1 com a largura da tela.
+            loadWithOverviewMode = false
             useWideViewPort = true
+            textZoom = 100
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
             mediaPlaybackRequiresUserGesture = false
@@ -131,8 +134,8 @@ class MainActivity : Activity() {
 
         // Sem menu/título: o app abre direto no MotoristaConta em tela cheia.
         // O leitor roda escondido em segundo plano; as configurações dele
-        // ficam atrás da engrenagem discreta no canto inferior direito
-        // (acima da barra inferior do site) e do atalho do ícone do app.
+        // ficam atrás da engrenagem discreta no canto superior direito
+        // e do atalho do ícone do app.
         val conteudo = FrameLayout(this)
         conteudoView = conteudo
         conteudo.addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -143,19 +146,26 @@ class MainActivity : Activity() {
 
         val densidade = resources.displayMetrics.density
         fun dp(v: Int) = (v * densidade).toInt()
-        val engrenagem = Button(this).apply {
+        // Engrenagem pequena e translúcida no canto SUPERIOR direito:
+        // embaixo ela sobrepunha campos do site (ex.: senha no login).
+        val engrenagem = TextView(this).apply {
             text = "⚙"
-            textSize = 16f
-            alpha = 0.55f
+            textSize = 15f
+            gravity = android.view.Gravity.CENTER
             contentDescription = "Configurações do leitor Uber/99"
-            setPadding(0, 0, 0, 0)
+            setTextColor(android.graphics.Color.rgb(60, 60, 60))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(android.graphics.Color.argb(140, 255, 255, 255))
+            }
+            isClickable = true
+            isFocusable = true
         }
         engrenagem.setOnClickListener { mostrarConfig(true) }
-        val lpEngrenagem = FrameLayout.LayoutParams(dp(40), dp(40)).apply {
-            gravity = android.view.Gravity.BOTTOM or android.view.Gravity.END
-            rightMargin = dp(10); bottomMargin = dp(84)
+        val lpEngrenagem = FrameLayout.LayoutParams(dp(36), dp(36)).apply {
+            gravity = android.view.Gravity.TOP or android.view.Gravity.END
+            rightMargin = dp(10); topMargin = dp(10)
         }
-        conteudo.addView(engrenagem, lpEngrenagem)
         engrenagemView = engrenagem
 
         // Banner fino se o acesso a notificações estiver desligado:
@@ -180,6 +190,8 @@ class MainActivity : Activity() {
             gravity = android.view.Gravity.TOP
         })
         bannerView = banner
+        // Engrenagem por último: fica acima do banner, sempre tocável.
+        conteudo.addView(engrenagem, lpEngrenagem)
 
         setContentView(conteudo)
         if (intent?.action == ACAO_CONFIG) mostrarConfig(true)
@@ -336,11 +348,37 @@ class MainActivity : Activity() {
         view.evaluateJavascript(js, null)
     }
 
+    // Correção de largura (v1.12): na tela de login do site, o card é um
+    // grid cujo item tem min-width:auto e o botão do Google é renderizado
+    // com 320px fixos; num celular de 360dp o conteúdo útil do card é
+    // ~280px, a coluna estoura e o overflow-hidden do card corta a
+    // direita (print do Maih em 2026-12-21). O CSS abaixo impede o
+    // estouro dentro do app sem mudar o site.
+    private fun injetarCorrecaoLargura(view: WebView) {
+        val js = """
+        (function(){
+          if (document.getElementById('mc-app-largura')) return;
+          var s = document.createElement('style');
+          s.id = 'mc-app-largura';
+          s.textContent =
+            '@media (max-width:1023px){' +
+            'html,body{overflow-x:hidden!important;max-width:100vw!important}' +
+            '.login-card{grid-template-columns:minmax(0,1fr)!important}' +
+            '.login-card>*{min-width:0!important}' +
+            '.login-card iframe{max-width:100%!important;width:100%!important}' +
+            '}';
+          (document.head || document.documentElement).appendChild(s);
+        })();
+        """.trimIndent()
+        view.evaluateJavascript(js, null)
+    }
+
     private fun criarClienteWeb(): WebViewClient = object : WebViewClient() {
         override fun onPageFinished(view: WebView, url: String) {
             super.onPageFinished(view, url)
             val host = try { Uri.parse(url).host ?: "" } catch (e: Throwable) { "" }
             if (host.endsWith("motoristacont.vercel.app") || host.endsWith("vercel.app")) {
+                injetarCorrecaoLargura(view)
                 injetarInterceptadorLogin(view)
             }
         }
@@ -384,8 +422,9 @@ class MainActivity : Activity() {
                     javaScriptEnabled = true
                     domStorageEnabled = true
                     databaseEnabled = true
-                    loadWithOverviewMode = true
+                    loadWithOverviewMode = false
                     useWideViewPort = true
+                    textZoom = 100
                     setSupportMultipleWindows(true)
                     javaScriptCanOpenWindowsAutomatically = true
                     mediaPlaybackRequiresUserGesture = false

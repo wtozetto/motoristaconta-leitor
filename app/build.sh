@@ -16,8 +16,8 @@ AJ=$SDK/platforms/android-34/android.jar
 APP=~/workspace/motoristaconta-leitor-notificacoes/app
 DEPS=$APP/.deps
 OUT=/tmp/leitor-build
-VERSION_CODE=12
-VERSION_NAME=1.11
+VERSION_CODE=13
+VERSION_NAME=1.12
 
 # group:artifact:version (raízes + transitivas resolvidas dos POMs)
 DEPS_LIST="
