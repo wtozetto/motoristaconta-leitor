@@ -31,6 +31,90 @@ class MainActivity : Activity() {
         btnPermissao.setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         root.addView(btnPermissao, lp())
 
+        // --- Vale a corrida? automático (lê o card Uber/99, sem digitar) ---
+        root.addView(TextView(this).apply { text = "Vale a corrida? automático 🚦"; textSize = 18f }, lp())
+        root.addView(TextView(this).apply {
+            text = "Quando chegar corrida nova da Uber/99, o app lê valor, km e tempo do card e mostra na hora: 🟢 vale a pena, 🟡 no limite, 🔴 passa — já abatendo custo variável, reserva e custo fixo. Nada sai do aparelho."
+        }, lp())
+        val cfgVale = Store.valeConfig(this)
+        fun campoVale(rotulo: String, valor: Double): EditText {
+            root.addView(TextView(this).apply { text = rotulo }, lp())
+            val campo = EditText(this).apply {
+                setText(valor.toString().replace(".", ","))
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            }
+            root.addView(campo, lp())
+            return campo
+        }
+        val campoVariavel = campoVale("Custo variável (R$/km)", cfgVale.variavelKm)
+        val campoReserva = campoVale("Reserva manutenção/pneus/óleo (R$/km)", cfgVale.reservaKm)
+        val campoFixoMes = campoVale("Custo fixo mensal (R$/mês: seguro, IPVA, DAS...)", cfgVale.fixoMes)
+        val campoKmMes = campoVale("Km rodados por mês (rateio do fixo)", cfgVale.kmMes)
+        val campoMetaHora = campoVale("Meta mínima líquida (R$/hora)", cfgVale.metaHora)
+        val campoMetaKm = campoVale("Meta mínima líquida (R$/km)", cfgVale.metaKm)
+        val chkValeAtivo = CheckBox(this).apply {
+            text = "Analisar corridas automaticamente"; isChecked = Store.valeAtivo(this@MainActivity)
+        }
+        root.addView(chkValeAtivo, lp())
+        val chkValeOverlay = CheckBox(this).apply {
+            text = "Mostrar faixa colorida sobre a Uber/99 (opcional)"
+            isChecked = Store.valeOverlay(this@MainActivity)
+        }
+        root.addView(chkValeOverlay, lp())
+        val statusVale = TextView(this)
+        val btnSalvarVale = Button(this).apply { text = "Salvar metas e custos" }
+        btnSalvarVale.setOnClickListener {
+            fun ler(c: EditText, padrao: Double) =
+                c.text.toString().replace(".", "").replace(",", ".").toDoubleOrNull()
+                    ?: c.text.toString().replace(",", ".").toDoubleOrNull() ?: padrao
+            val nova = ValeCorrida.Config(
+                variavelKm = ler(campoVariavel, cfgVale.variavelKm),
+                reservaKm = ler(campoReserva, cfgVale.reservaKm),
+                fixoMes = ler(campoFixoMes, cfgVale.fixoMes),
+                kmMes = ler(campoKmMes, cfgVale.kmMes),
+                metaHora = ler(campoMetaHora, cfgVale.metaHora),
+                metaKm = ler(campoMetaKm, cfgVale.metaKm)
+            )
+            Store.salvarValeConfig(this, nova)
+            Store.salvarValeOpcoes(this, chkValeAtivo.isChecked, chkValeOverlay.isChecked)
+            statusVale.text = "Salvo. Custo total: R$ ${"%.2f".format(nova.custoKm)}/km."
+        }
+        root.addView(btnSalvarVale, lp())
+        val btnPermNotif = Button(this).apply { text = "Permitir notificações do veredito" }
+        btnPermNotif.setOnClickListener {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 71)
+            } else statusVale.text = "Neste Android não precisa dessa permissão."
+        }
+        root.addView(btnPermNotif, lp())
+        val btnPermOverlay = Button(this).apply { text = "Permitir faixa sobre outros apps (opcional)" }
+        btnPermOverlay.setOnClickListener {
+            try {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            } catch (e: Throwable) { statusVale.text = "Não consegui abrir essa tela; sem a faixa, o veredito chega por notificação." }
+        }
+        root.addView(btnPermOverlay, lp())
+        val btnSimUber = Button(this).apply { text = "Simular card Uber (teste)" }
+        btnSimUber.setOnClickListener {
+            val a = LeitorService.simularOferta(this, "uber")
+            statusVale.text = if (a != null) "Simulação Uber: ${ValeCorrida.resumo(a)}" else "Parser não reconheceu a simulação."
+            atualizarLista(root, statusVale)
+        }
+        root.addView(btnSimUber, lp())
+        val btnSim99 = Button(this).apply { text = "Simular card 99 (teste)" }
+        btnSim99.setOnClickListener {
+            val a = LeitorService.simularOferta(this, "99")
+            statusVale.text = if (a != null) "Simulação 99: ${ValeCorrida.resumo(a)}" else "Parser não reconheceu a simulação."
+            atualizarLista(root, statusVale)
+        }
+        root.addView(btnSim99, lp())
+        root.addView(statusVale, lp())
+
         root.addView(TextView(this).apply { text = "Endpoint do MotoristaConta" }, lp())
         val campoEndpoint = EditText(this).apply { setText(Store.endpoint(this@MainActivity)) }
         root.addView(campoEndpoint, lp())
@@ -495,8 +579,22 @@ class MainActivity : Activity() {
         else super.onBackPressed()
     }
     private fun atualizarLista(root: LinearLayout, status: TextView) {
+        val analises = Store.analises(this)
+        val sb = StringBuilder("\nAnálises automáticas — Vale a corrida? (${analises.length()}):\n")
+        for (i in 0 until minOf(analises.length(), 30)) {
+            val o = analises.getJSONObject(i)
+            val emoji = when (o.optString("veredito")) {
+                "VERDE" -> "🟢"; "AMARELO" -> "🟡"; "VERMELHO" -> "🔴"; else -> "⚪"
+            }
+            sb.append("• $emoji ${o.optString("data_hora")} ${o.optString("aplicativo")} R$ ${"%.2f".format(o.optDouble("valor"))}")
+            if (!o.isNull("km_corrida")) sb.append(" · ${o.optDouble("km_corrida")} km")
+            if (!o.isNull("minutos")) sb.append(" · ${o.optDouble("minutos").toInt()} min")
+            if (!o.isNull("lucro")) sb.append(" · lucro R$ ${"%.2f".format(o.optDouble("lucro"))}")
+            if (o.optBoolean("teste")) sb.append(" [teste]")
+            sb.append("\n  texto bruto: ${o.optString("texto_original")}\n")
+        }
         val arr = Store.registros(this)
-        val sb = StringBuilder("\nÚltimos registros (${arr.length()}):\n")
+        sb.append("\nÚltimos registros (${arr.length()}):\n")
         for (i in 0 until minOf(arr.length(), 30)) {
             val o = arr.getJSONObject(i)
             val marca = if (o.optBoolean("teste")) "teste" else if (o.optBoolean("parece_ganho")) "ganho" else "amostra"

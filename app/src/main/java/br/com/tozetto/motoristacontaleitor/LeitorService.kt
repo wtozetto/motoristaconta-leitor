@@ -46,6 +46,18 @@ class LeitorService : NotificationListenerService() {
             "Corrida concluída · Você ganhou R$ 23,50",
             System.currentTimeMillis(), teste = true
         )
+
+        /** Simulações do card de oferta pelo MESMO caminho da notificação real. */
+        fun simularOferta(context: Context, app: String): ValeCorrida.Analise? {
+            val texto = if (app == "uber")
+                "Nova corrida · R\$ 30,00 · 5 min (2,1 km) até o passageiro · viagem de 18 min (9,4 km)"
+            else
+                "Solicitação de corrida · R\$ 12,50 · busca 3,2 km · corrida de 7,8 km · 22 min"
+            val oferta = ValeCorrida.parse(texto) ?: return null
+            return ValeCorridaAlerta.processarOferta(
+                context, app, texto, oferta, System.currentTimeMillis(), teste = true
+            )
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -58,6 +70,15 @@ class LeitorService : NotificationListenerService() {
             extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
         ).mapNotNull { it?.trim()?.takeIf { s -> s.isNotEmpty() } }.distinct()
         if (partes.isEmpty()) return
-        processar(this, sbn.packageName, app, partes.joinToString(" · "), sbn.postTime)
+        val completo = partes.joinToString(" · ")
+        // Card de corrida nova: análise automática imediata, sem digitar nada.
+        if (Store.valeAtivo(this)) {
+            try {
+                ValeCorrida.parse(completo)?.let { oferta ->
+                    ValeCorridaAlerta.processarOferta(this, app, completo, oferta, sbn.postTime)
+                }
+            } catch (e: Throwable) { /* nunca derruba o leitor de ganhos */ }
+        }
+        processar(this, sbn.packageName, app, completo, sbn.postTime)
     }
 }

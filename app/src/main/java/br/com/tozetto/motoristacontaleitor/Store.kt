@@ -21,6 +21,53 @@ object Store {
         prefs(c).edit().putString("endpoint", endpoint).putString("token", token).putBoolean("observacao", observacao).apply()
     }
 
+    // --- Vale a corrida? (config + histórico local, nada sai do aparelho) ---
+    fun valeConfig(c: Context): ValeCorrida.Config {
+        val p = prefs(c)
+        fun d(k: String, padrao: Double) = p.getString(k, null)?.toDoubleOrNull() ?: padrao
+        val base = ValeCorrida.Config()
+        return ValeCorrida.Config(
+            variavelKm = d("vc_variavel_km", base.variavelKm),
+            reservaKm = d("vc_reserva_km", base.reservaKm),
+            fixoMes = d("vc_fixo_mes", base.fixoMes),
+            kmMes = d("vc_km_mes", base.kmMes),
+            metaHora = d("vc_meta_hora", base.metaHora),
+            metaKm = d("vc_meta_km", base.metaKm)
+        )
+    }
+
+    fun salvarValeConfig(c: Context, cfg: ValeCorrida.Config) {
+        prefs(c).edit()
+            .putString("vc_variavel_km", cfg.variavelKm.toString())
+            .putString("vc_reserva_km", cfg.reservaKm.toString())
+            .putString("vc_fixo_mes", cfg.fixoMes.toString())
+            .putString("vc_km_mes", cfg.kmMes.toString())
+            .putString("vc_meta_hora", cfg.metaHora.toString())
+            .putString("vc_meta_km", cfg.metaKm.toString())
+            .apply()
+    }
+
+    fun valeAtivo(c: Context) = prefs(c).getBoolean("vc_ativo", true)
+    fun valeOverlay(c: Context) = prefs(c).getBoolean("vc_overlay", true)
+    fun salvarValeOpcoes(c: Context, ativo: Boolean, overlay: Boolean) {
+        prefs(c).edit().putBoolean("vc_ativo", ativo).putBoolean("vc_overlay", overlay).apply()
+    }
+
+    fun analises(c: Context): JSONArray =
+        try { JSONArray(prefs(c).getString("analises", "[]")) } catch (e: Throwable) { JSONArray() }
+
+    /** Retorna false se já existe análise igual nos últimos 2 minutos (dedupe). */
+    fun adicionarAnalise(c: Context, r: JSONObject): Boolean {
+        val arr = analises(c)
+        for (i in 0 until arr.length()) {
+            if (arr.getJSONObject(i).optString("hash_deduplicacao") == r.optString("hash_deduplicacao")) return false
+        }
+        val novo = JSONArray(); novo.put(r)
+        for (i in 0 until minOf(arr.length(), 199)) novo.put(arr.getJSONObject(i))
+        prefs(c).edit().putString("analises", novo.toString()).apply()
+        return true
+    }
+
     fun registros(c: Context): JSONArray =
         try { JSONArray(prefs(c).getString("registros", "[]")) } catch (e: Throwable) { JSONArray() }
 
