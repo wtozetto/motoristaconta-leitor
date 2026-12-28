@@ -31,9 +31,14 @@ object Atualizador {
         if (manual) status("Verificando atualização…")
         Thread {
             try {
-                val conn = URL(MANIFESTO_URL).openConnection() as HttpURLConnection
+                // Cache-buster: o CDN do raw.githubusercontent serve max-age=300 e
+                // ignora o no-cache do cliente; sem o parâmetro único, uma versão
+                // recém-publicada pode ficar invisível por até 5 minutos.
+                val conn = URL("$MANIFESTO_URL?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
                 conn.connectTimeout = 10000; conn.readTimeout = 10000
+                conn.useCaches = false
                 conn.setRequestProperty("Cache-Control", "no-cache")
+                conn.setRequestProperty("Pragma", "no-cache")
                 if (conn.responseCode !in 200..299) throw Exception("HTTP ${conn.responseCode}")
                 val json = JSONObject(conn.inputStream.bufferedReader().readText())
                 val codigo = json.optLong("versionCode", 0)
